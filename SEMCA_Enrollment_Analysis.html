@@ -4601,10 +4601,16 @@ window.switchRegView = function(view) {
     // Close any open forecast modal and reset button when switching seasons
     _closeAnyForecastModal();
 
-    // Forecast button — show in both modes, color-coded by season
+    // Forecast button — show in both modes, color-coded by season, but only when that season
+    // actually has a forecast fragment (the pipeline leaves one empty if it has nothing to show).
+    // Avoids opening a blank modal; the button reappears once the next refresh fills the fragment.
     const fBtn = document.getElementById('forecastBtn');
     if (fBtn) {
-      fBtn.style.display = '';
+      const _frag = window.SEMCA_FRAGMENTS || {};
+      const _hasForecast = isFall
+        ? !!(_frag.forecast && _frag.forecast.trim())
+        : !!(_frag.winter_forecast && _frag.winter_forecast.trim());
+      fBtn.style.display = _hasForecast ? '' : 'none';
       if (isFall) {
         fBtn.style.color = '#f4a261';
         fBtn.style.background = 'rgba(244,162,97,0.12)';

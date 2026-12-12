@@ -2466,8 +2466,10 @@ def _outlook_card(season, next_label, hist_labels, specs, conv_proj, cur, prev, 
     )
 
 _fmt_day = lambda d: d.strftime("%b %-d, %Y")
-# Fall modal: outlook once the fall cycle is complete (the live card above is empty then)
-if not forecast_card_html and _fall_view_complete and not active_is_winter and _next_proj.get("apps"):
+# Fall modal: outlook once the fall cycle is complete (the live card above is empty then).
+# Build it even when winter is the active cycle — the fall tab still needs its next-fall outlook,
+# mirroring the winter outlook branch below, which has no active-cycle gate.
+if not forecast_card_html and _fall_view_complete and _next_proj.get("apps"):
     _fy, _cur = int(fall_years[-1].split()[-1]), fall_years[-1]
     _prev = fall_years[-2] if len(fall_years) > 1 else None
     forecast_card_html = _outlook_card(
