@@ -7092,5 +7092,33 @@ window.addEventListener('load', function() {
   }
 })();
 </script>
+
+<!-- Auto-reload when a newer version of this page is deployed. GitHub Pages sends its own
+     Cache-Control header (which overrides any <meta http-equiv> cache tags), so an open page —
+     especially inside the Squarespace iframe or on an always-on display — can otherwise sit on a
+     stale copy. This polls the page's own ETag/Last-Modified and reloads when it changes. -->
+<script>
+(function() {
+  var url = location.pathname + location.search, baseline = null, busy = false;
+  function sig(r) { return r.headers.get('etag') || r.headers.get('last-modified') || null; }
+  function check() {
+    if (busy || document.hidden) return;
+    busy = true;
+    fetch(url, { method: 'HEAD', cache: 'no-store' })
+      .then(function(r) {
+        var s = sig(r);
+        if (s) {
+          if (baseline === null) baseline = s;       // record the version we loaded with
+          else if (s !== baseline) { location.reload(); return; }
+        }
+      })
+      .catch(function() {})
+      .then(function() { busy = false; });
+  }
+  check();
+  setInterval(check, 5 * 60 * 1000);                 // re-check every 5 minutes
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) check(); });
+})();
+</script>
 </body>
 </html>
