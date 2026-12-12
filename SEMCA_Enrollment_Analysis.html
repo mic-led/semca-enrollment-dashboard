@@ -4939,17 +4939,19 @@ if (window.location.hash) {
 window.scrollTo(0, 0);
 
 // ── Scroll progress bar ───────────────────────────────────────────────────────
-// Rubbery, but cheap: JavaScript writes the target scaleX at most once per scroll frame (passive
-// listener → rAF), and a compositor-run `transform` transition with an overshoot curve does the
-// springy catch-up — no per-frame JS, no spring integration, no layout reads (the scroll range is
-// cached by a ResizeObserver). The bar deliberately trails the scroll by ~250 ms and overshoots
-// when you stop, like a rubber band, while the motion itself is composited and frame-perfect.
+// Smooth and cheap: JavaScript writes the target scaleX at most once per scroll frame (passive
+// listener → rAF), and a compositor-run `transform` transition with a smooth deceleration curve
+// does the trailing catch-up — no per-frame JS, no spring integration, no layout reads (the scroll
+// range is cached by a ResizeObserver). The bar deliberately trails the scroll slightly and glides
+// to rest. (It previously used an overshoot curve, but because every scroll frame restarts the
+// transition toward a new target the overshoot never settled cleanly — it wobbled/"caught," worst
+// of all on the embedded iframe and when scrolling back to the very top, where it overshot past 0.)
 (function() {
   var bar = document.createElement('div');
   bar.id = 'scrollProgressBar';
   bar.style.cssText = 'position:fixed;top:0;left:0;height:3px;width:100%;z-index:9999;pointer-events:none;' +
     'transform-origin:left center;transform:scaleX(0);will-change:transform;' +
-    'transition:transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);' +
+    'transition:transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);' +
     'background:linear-gradient(90deg,#c2410c 0%,#f97316 40%,#0072b2 100%);border-radius:0 2px 2px 0;';
   document.body.appendChild(bar);
   bar.dataset.mode = 'rubber';
