@@ -1774,13 +1774,13 @@ body.theme-switching * { transition: none !important; }
 <div class="card" style="margin-bottom:20px;">
   <div class="card-header">
     <h3>Cumulative Winter New Enrollments — Pace</h3>
-    <div class="ch-sub">Weekly cumulative new student registrations &bull; Toggle years below &bull; ↗ 2027 (proj.) shown when forecast is active</div>
+    <div class="ch-sub">Weekly cumulative new student registrations &bull; Toggle years below &bull; ↗ next winter (proj.) shown when forecast is active</div>
   </div>
   <div class="card-body">
     <div class="toggle-group" id="wNewRegToggles"></div>
     <div class="chart-wrap"><canvas id="wNewRegCumLine" height="120"></canvas></div>
   </div>
-  <div class="card-footer"><i class="fa fa-circle-info"></i> Hover for exact weekly values. Click "Show Forecast" above to overlay the Winter 2027 projected pace.</div>
+  <div class="card-footer"><i class="fa fa-circle-info"></i> Hover for exact weekly values. Click "Show Forecast" above to overlay the projected pace for the current and next winter.</div>
 </div>
 </div>
 
@@ -3764,7 +3764,13 @@ function exportExcel() {
 }
 
 // ── Animated number roll-up ──
+// Cancels the one-time load roll-up (rollUp below) on an element. Any later write to a hero
+// number must call this first, or the still-running roll-up keeps painting its stale target over
+// it — e.g. the page opens on Winter while the fall roll-up is mid-flight, and the winter tiles
+// ended up showing fall's numbers (611 / 410 / 565 / +121%).
+function _cancelHeroRoll(el) { if (el) el._rollTok = (el._rollTok || 0) + 1; }
 function animateHeroNum(el, target) {
+  _cancelHeroRoll(el);
   if (window._heroInstant) { el.textContent = Number(target).toLocaleString(); return; }
   const from = parseInt(el.textContent.replace(/[^0-9]/g, "")) || 0;
   const dur  = 550;
@@ -3836,6 +3842,7 @@ function updateHeroStats(idx) {
   const baseApps  = APP_TOTALS[baseIdx];
   const span      = idx - baseIdx;
   const growthPct = baseApps ? (((apps - baseApps) / baseApps) * 100).toFixed(0) : 0;
+  _cancelHeroRoll(document.getElementById("hs-growth-num"));
   document.getElementById("hs-growth-label").textContent  = span + "-Year App Growth";
   document.getElementById("hs-growth-num").textContent    = (growthPct >= 0 ? "+" : "") + growthPct + "%";
   document.getElementById("hs-growth-change").textContent = baseApps.toLocaleString() + " (" + baseYear + ") → " + apps.toLocaleString() + " (" + short + ")";
@@ -4266,9 +4273,10 @@ window.switchRegView = function(view) {
   // count from 0 up to their real values. Later pill clicks use the short cross-fade instead.
   function rollUp(el, target, fmt, dur) {
     if (!el || isNaN(target)) return;
-    var t0 = null;
+    var t0 = null, tok = el._rollTok = (el._rollTok || 0) + 1;
     el.textContent = fmt(0);
     function step(ts) {
+      if (el._rollTok !== tok) return;   // superseded by a later write (season switch, pill click)
       if (t0 === null) t0 = ts;
       var p = Math.min(1, (ts - t0) / dur);
       var e = 1 - Math.pow(1 - p, 3);          // ease-out cubic
@@ -4347,11 +4355,13 @@ window.switchRegView = function(view) {
     animateHeroNum(document.getElementById('hs-new-num'), newreg);
     setChange('hs-new-change', newreg, pNew, prevYr);
     document.getElementById('hs-ret-label').textContent = 'Returning Students';
+    _cancelHeroRoll(document.getElementById('hs-ret-num'));
     document.getElementById('hs-ret-num').textContent   = 'N/A';
     const rc = document.getElementById('hs-ret-change');
     rc.className = 'hs-change neutral'; rc.textContent = 'Not tracked in winter';
     const baseApps  = W_APP_TOTALS[0];
     const growthPct = baseApps ? (((apps - baseApps) / baseApps) * 100).toFixed(0) : 0;
+    _cancelHeroRoll(document.getElementById('hs-growth-num'));
     document.getElementById('hs-growth-label').textContent  = 'Winter App Growth';
     document.getElementById('hs-growth-num').textContent    = (growthPct >= 0 ? '+' : '') + growthPct + '%';
     document.getElementById('hs-growth-change').textContent = baseApps.toLocaleString() + ' (' + W_YEARS[0] + ') → ' + apps.toLocaleString() + ' (' + year + ')';

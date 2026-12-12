@@ -941,21 +941,18 @@ winter_abc_totals = {label: len(load_csv(fname)) for label, fname in WINTER_ABC_
 fall_total_new_reg = {y: fall_new_reg_totals.get(y,0) + fall_abc_totals.get(y,0) for y in fall_years}
 winter_total_new_reg = {y: winter_new_reg_totals.get(y,0) + winter_abc_totals.get(y,0) for y in winter_years}
 
-# Week-by-week winter new-reg cumulative (for season-toggle chart)
-winter_new_reg_cum, winter_new_reg_start = {}, {}
-for label, fname in WINTER_NEW_REG.items():
-    rows = load_csv(fname)
-    winter_new_reg_cum[label], winter_new_reg_start[label] = cumulative_by_week(rows)
-winter_abc_cum = {}
-for label, fname in WINTER_ABC_REG.items():
-    rows = load_csv(fname)
-    winter_abc_cum[label], _ = cumulative_by_week(rows)
-winter_combined_reg_cum = {}
+# Week-by-week winter new-reg cumulative (for season-toggle chart and the winter pace forecast).
+# Same as fall: merge every new-student form (SEMCA + ABC member + partner) BEFORE bucketing by
+# week, so all forms share one week-0 and the series is truly cumulative. (Summing each form's
+# own cumulative dict misaligned their week-0s and, with no forward-fill, dropped to the smaller
+# form's count once the bigger one stopped — e.g. Winter 2025 fell 120 → 11 after classes began,
+# which also corrupted the history the winter forecast is fit on.)
+winter_combined_reg_cum, winter_new_reg_start = {}, {}
 for label in winter_years:
-    a = winter_new_reg_cum.get(label, {})
-    b = winter_abc_cum.get(label, {})
-    all_weeks = set(a.keys()) | set(b.keys())
-    winter_combined_reg_cum[label] = {w: a.get(w, 0) + b.get(w, 0) for w in all_weeks}
+    _w_rows = (load_csv(WINTER_NEW_REG.get(label, "")) + load_csv(WINTER_ABC_REG.get(label, ""))
+               + load_csv(WINTER_PARTNER_REG.get(label, "")))
+    winter_combined_reg_cum[label], winter_new_reg_start[label] = cumulative_by_week(_w_rows)
+    winter_total_new_reg[label] = len(_w_rows)   # include partner registrations, like fall
 
 # ── Merged registration dataset ───────────────────────────────────────────────
 # Combine all three reg types per year into one list with a Registration_Type column.
@@ -1708,9 +1705,14 @@ _trade_mix_json = json.dumps({
 # Next winter's projected finals (winter view: hero pill, Applications by Year bar, YoY bar, banner)
 _completed_winters = [y for y in winter_years if winter_app_totals.get(y, 0) > 0 and not _is_partial(y)]
 _next_winter_label = f"Winter {int(winter_years[-1].split()[-1]) + 1}" if winter_years else "Winter"
+# While a winter is live, its projected final joins the trend (as the pace-chart line does), so the
+# next-winter numbers in the hero / bars / YoY match the dashed next-winter line on the pace chart.
+_w_live_proj = active_is_winter and not active_cycle_complete
 _w_next_proj = {
-    "apps":   _trend_next_total([winter_app_totals.get(y, 0)    for y in _completed_winters]),
-    "newreg": _trend_next_total([winter_total_new_reg.get(y, 0) for y in _completed_winters]),
+    "apps":   _trend_next_total([winter_app_totals.get(y, 0)    for y in _completed_winters]
+                                + ([w_proj_apps[0]] if (_w_live_proj and w_proj_apps) else [])),
+    "newreg": _trend_next_total([winter_total_new_reg.get(y, 0) for y in _completed_winters]
+                                + ([w_proj_new_reg[0]] if (_w_live_proj and w_proj_new_reg) else [])),
 }
 _proj_app_list = [fall_app_totals.get(y, 0) for y in fall_years]
 _proj_new_list = [fall_total_new_reg.get(y, 0) for y in fall_years]
@@ -2060,21 +2062,30 @@ def _append_next_year_projection(datasets, completed_labels, historical_totals, 
     })
 
 
-# Append next-year (2027) projection datasets — these are safe to regenerate every run
-# because _append_next_year_projection skips if real data for the label already exists.
-_completed_winter_labels = [y for y in winter_years if winter_app_totals.get(y, 0) > 0]
+# Append next-year projection datasets (the year after the latest season on file, e.g. Winter 2028
+# once Winter 2027 data exists) — safe to regenerate every run because _append_next_year_projection
+# skips if real data for the label already exists. Labels roll forward automatically each cycle;
+# colours are by role (violet = next fall, indigo = next winter), not by year.
+COLORS.setdefault(_next_fall_label,   "#a78bfa")
+COLORS.setdefault(_next_winter_label, "#6c5ce7")
+_completed_winter_labels = [y for y in winter_years if winter_app_totals.get(y, 0) > 0 and not _is_partial(y)]
 if _completed_winter_labels:
+    _w_live = active_is_winter and not active_cycle_complete
     _append_next_year_projection(w_app_cum_datasets, _completed_winter_labels, winter_app_totals,
-                                 "Winter 2027", COLORS["Winter 2027"])
+                                 _next_winter_label, COLORS[_next_winter_label],
+                                 active_proj_total=w_proj_apps[0] if (_w_live and w_proj_apps) else None,
+                                 active_year_label=active_year if _w_live else None)
     _append_next_year_projection(w_new_reg_cum_datasets, _completed_winter_labels, winter_total_new_reg,
-                                 "Winter 2027", COLORS["Winter 2027"])
+                                 _next_winter_label, COLORS[_next_winter_label],
+                                 active_proj_total=w_proj_new_reg[0] if (_w_live and w_proj_new_reg) else None,
+                                 active_year_label=active_year if _w_live else None)
 if completed_fall_labels:
     _append_next_year_projection(app_cum_datasets, completed_fall_labels, fall_app_totals,
-                                 "Fall 2027", COLORS["Fall 2027"],
+                                 _next_fall_label, COLORS[_next_fall_label],
                                  active_proj_total=proj_apps[0] if proj_apps else None,
                                  active_year_label=active_year if not active_is_winter else None)
     _append_next_year_projection(new_reg_cum_datasets, completed_fall_labels, fall_total_new_reg,
-                                 "Fall 2027", COLORS["Fall 2027"],
+                                 _next_fall_label, COLORS[_next_fall_label],
                                  active_proj_total=proj_new_reg[0] if proj_new_reg else None,
                                  active_year_label=active_year if not active_is_winter else None)
 
