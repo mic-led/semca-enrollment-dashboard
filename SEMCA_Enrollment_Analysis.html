@@ -265,32 +265,45 @@ body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--tex
 /* ── Season toggle ── */
 .season-toggle {
   display: flex; align-items: center; gap: 0;
-  background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.09);
-  border-radius: 10px; padding: 3px; flex-shrink: 0; position: relative;
+  background: linear-gradient(180deg, rgba(0,0,0,0.32), rgba(0,0,0,0.20));
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px; padding: 4px; flex-shrink: 0; position: relative;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.38), 0 1px 0 rgba(255,255,255,0.05);
 }
 .season-slider {
-  position: absolute; top: 3px; left: 3px;
-  height: calc(100% - 6px);
-  background: white; border-radius: 7px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.22);
+  position: absolute; top: 4px; left: 4px;
+  height: calc(100% - 8px);
+  background: linear-gradient(180deg, #ffffff, #eef2f7);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.28), inset 0 0 0 1px rgba(255,255,255,0.65);
   pointer-events: none; will-change: transform, width;
   transition: transform 0.52s cubic-bezier(0.34,1.56,0.64,1),
-              width    0.52s cubic-bezier(0.34,1.56,0.64,1);
+              width    0.52s cubic-bezier(0.34,1.56,0.64,1),
+              box-shadow 0.45s ease, background 0.45s ease;
 }
+/* Season-tinted active pill — warm Fall, cool Winter, blue Students */
+.season-toggle.sel-fall   .season-slider { background: linear-gradient(180deg,#fffaf4,#ffe9d2); box-shadow: 0 2px 11px rgba(244,162,97,0.48), inset 0 0 0 1px rgba(255,255,255,0.6); }
+.season-toggle.sel-winter .season-slider { background: linear-gradient(180deg,#f6f5ff,#e4e1ff); box-shadow: 0 2px 11px rgba(108,92,231,0.45), inset 0 0 0 1px rgba(255,255,255,0.6); }
+.season-toggle.sel-other  .season-slider { background: linear-gradient(180deg,#f2f8ff,#d9e9ff); box-shadow: 0 2px 11px rgba(59,130,246,0.44), inset 0 0 0 1px rgba(255,255,255,0.6); }
 .season-btn {
   position: relative; z-index: 1;
-  padding: 6px 0; width: 78px; text-align: center;
-  border-radius: 7px; font-size: 0.8rem; font-weight: 600;
+  padding: 7px 0; width: 82px; text-align: center;
+  border-radius: 8px; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.2px;
   cursor: pointer; border: none; font-family: inherit;
-  background: transparent; color: rgba(255,255,255,0.5);
+  background: transparent; color: rgba(255,255,255,0.55);
   transition: color 0.3s ease; white-space: nowrap; user-select: none;
 }
-.season-btn.active { color: var(--navy-dark); }
+.season-btn:hover:not(.active) { color: rgba(255,255,255,0.88); }
+.season-btn.active { color: var(--navy-dark); font-weight: 700; }
+/* Active label picks up the season's own color */
+.season-toggle.sel-fall   .season-btn.active { color: #9a3412; }
+.season-toggle.sel-winter .season-btn.active { color: #4338ca; }
+.season-toggle.sel-other  .season-btn.active { color: #1e40af; }
 .season-icon {
   display: inline-block;
   transition: transform 0.52s cubic-bezier(0.34,1.56,0.64,1);
 }
-.season-btn.active .season-icon { transform: scale(1.25) rotate(-12deg); }
+.season-btn.active .season-icon { transform: scale(1.22) rotate(-10deg); }
 /* Other-mode: hide seasonal content, show student intel banner */
 body.mode-other #seasonal-content { display: none; }
 body.mode-other #otherModeBanner  { display: block !important; }
@@ -1415,7 +1428,7 @@ body.theme-switching * { transition: none !important; }
     <i class="fa fa-bars"></i>
   </button>
   <div class="topbar-title" id="topbarTitle">Enrollment Trend Analysis &mdash; <span>Fall 2022 &ndash; Fall 2026</span></div>
-  <div class="season-toggle" id="seasonToggle">
+  <div class="season-toggle sel-fall" id="seasonToggle">
     <div id="seasonSlider" class="season-slider"></div>
     <button class="season-btn active" id="fallSeasonBtn" onclick="switchSeason('fall')"><span class="season-icon">&#127810;</span> Fall</button>
     <button class="season-btn" id="winterSeasonBtn" onclick="switchSeason('winter')"><span class="season-icon">&#10052;</span> Winter</button>
@@ -4391,6 +4404,14 @@ window.switchRegView = function(view) {
     winterBtn.classList.toggle('active', season === 'winter');
     if (otherBtn) otherBtn.classList.toggle('active', isOther);
     document.body.classList.toggle('mode-other', isOther);
+    // Season-tinted pill: swap the toggle's season class so the slider + active
+    // label pick up the matching accent color.
+    const _tog = document.getElementById('seasonToggle');
+    if (_tog) {
+      _tog.classList.toggle('sel-fall', isFall);
+      _tog.classList.toggle('sel-winter', season === 'winter');
+      _tog.classList.toggle('sel-other', isOther);
+    }
     _positionSlider(false);
 
     // ── Title swap — instant hide, change, fade in (no timer = no race) ──
