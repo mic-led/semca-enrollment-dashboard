@@ -1615,6 +1615,7 @@ body.theme-switching * { transition: none !important; }
       <div style="font-size:2.6rem;font-weight:800;line-height:1;color:white;margin-bottom:4px;"><span id="wBannerApp">0</span> <span style="font-size:1rem;font-weight:500;color:rgba(255,255,255,0.7);">applications</span></div>
       <div id="wBannerSub" style="font-size:0.78rem;color:rgba(255,255,255,0.75);margin-bottom:6px;"></div>
       <div id="wBannerPct" style="font-size:0.78rem;color:rgba(255,255,255,0.75);margin-bottom:10px;"></div>
+      <div id="wBannerNextProj" style="display:none;font-size:0.76rem;color:#ddd6fe;margin-bottom:10px;"></div>
       <div id="wBannerTrack" style="position:relative;height:10px;background:rgba(255,255,255,0.25);border-radius:6px;overflow:visible;">
         <div id="wBannerBar" style="height:100%;width:0%;background:white;opacity:0.9;border-radius:6px;"></div>
         <div id="wBannerOver" style="display:none;position:absolute;top:0;bottom:0;left:0;"></div>
@@ -1984,24 +1985,13 @@ body.theme-switching * { transition: none !important; }
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>Semester</th><th>Applications</th><th>New Registrations</th><th>vs Prior Year</th></tr></thead>
-          <tbody>
+          <tbody id="wEnrollTbody">
             <tr><td>Winter 2025</td><td>180</td><td>123</td><td>&mdash;</td></tr>
             <tr><td>Winter 2026</td><td>255</td><td>141</td><td class="pos"><i class="fa fa-arrow-up"></i> +41.7%</td></tr>
           </tbody>
         </table>
       </div>
-      <div style="margin-top:20px;">
-        <div class="trade-row">
-          <div class="trade-label" style="font-size:0.85rem;color:var(--text-muted);">Winter 2025</div>
-          <div class="trade-bg"><div class="trade-fill" style="width:71%;background:var(--blue-light);"></div></div>
-          <div class="trade-pct">180</div>
-        </div>
-        <div class="trade-row">
-          <div class="trade-label" style="font-size:0.85rem;color:var(--text-muted);">Winter 2026</div>
-          <div class="trade-bg"><div class="trade-fill" style="width:100%;background:var(--green);"></div></div>
-          <div class="trade-pct">255</div>
-        </div>
-      </div>
+      <div style="margin-top:20px;" id="wEnrollBars"></div>
     </div>
   </div>
 </div>
@@ -4457,18 +4447,31 @@ window.switchRegView = function(view) {
         if (!window._fallSummaryRows) window._fallSummaryRows = summaryTable.querySelector('tbody').innerHTML;
         summaryTable.querySelector('thead tr').innerHTML =
           '<th>Year</th><th>Applications</th><th>New Registrations</th><th>Status</th>';
+        var wLiveSum = typeof W_ACTIVE_LIVE !== 'undefined' && W_ACTIVE_LIVE;
+        var projTag  = ' <span style="color:var(--text-muted);font-size:0.82em;">(proj.)</span>';
         var winterRows = W_YEARS.map(function(yr, i) {
-          var isLast = i === W_YEARS.length - 1;
-          var statusHtml = isLast
-            ? '<span class="tag tag-done">Complete</span>'
+          var isActive = wLiveSum && i === W_ACTIVE_IDX;
+          var apps = (isActive && typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[i]) ? W_PROJ_APPS[i] : W_APP_TOTALS[i];
+          var nreg = (isActive && typeof W_PROJ_NEW_REG !== 'undefined' && W_PROJ_NEW_REG[i]) ? W_PROJ_NEW_REG[i] : W_NEW_REG[i];
+          var statusHtml = isActive
+            ? '<span class="tag tag-live">In progress</span>'
             : '<span class="tag tag-done">Complete</span>';
-          return '<tr' + (isLast ? ' class="highlight-row"' : '') + '>' +
+          return '<tr' + (isActive ? ' class="highlight-row"' : '') + '>' +
             '<td><strong>' + yr + '</strong></td>' +
-            '<td>' + W_APP_TOTALS[i].toLocaleString() + '</td>' +
-            '<td>' + W_NEW_REG[i].toLocaleString() + '</td>' +
+            '<td>' + apps.toLocaleString() + (isActive ? projTag : '') + '</td>' +
+            '<td>' + nreg.toLocaleString() + (isActive ? projTag : '') + '</td>' +
             '<td>' + statusHtml + '</td>' +
             '</tr>';
         }).join('');
+        // Projected next winter (e.g. Winter 2028) row — mirrors the Fall table's projected year.
+        if (window._winterHasNext()) {
+          winterRows += '<tr style="opacity:0.9;">' +
+            '<td><strong style="color:#c4b5fd;">' + W_NEXT_YEAR_LABEL + '</strong></td>' +
+            '<td>~' + W_NEXT_PROJ.apps.toLocaleString() + '</td>' +
+            '<td>' + (W_NEXT_PROJ.newreg != null ? '~' + W_NEXT_PROJ.newreg.toLocaleString() : '&mdash;') + '</td>' +
+            '<td><span class="tag" style="background:rgba(139,92,246,0.15);color:#c4b5fd;border:1px dashed rgba(167,139,250,0.6);">Projected</span></td>' +
+            '</tr>';
+        }
         summaryTable.querySelector('tbody').innerHTML = winterRows;
       }
     }
@@ -4867,7 +4870,9 @@ window.switchRegView = function(view) {
                role: i => i >= n ? 'proj' : open(i) ? 'open' : YEARS[i] === ins ? 'live' : 'hist' };
     }
     const wLive = window._winterIsLive ? window._winterIsLive() : false;
-    const n = W_YEARS.length, hasNext = !!(window._winterHasNext && window._winterHasNext()) && !wLive;
+    // Always extend to the projected next winter when we have a forecast — even while the current
+    // winter is live, the line runs ...2027 (live/projected) → 2028 (projected), like the Fall view.
+    const n = W_YEARS.length, hasNext = !!(window._winterHasNext && window._winterHasNext());
     const open = i => wLive && i === n - 1;
     const vals = W_YEARS.map((_, i) => (open(i) && typeof W_PROJ_APPS !== 'undefined') ? W_PROJ_APPS[i] : W_APP_TOTALS[i]);
     if (hasNext) vals.push(W_NEXT_PROJ.apps);
@@ -6874,6 +6879,19 @@ window.addEventListener('load', function() {
   $('wBannerApp').textContent = apps.toLocaleString();
   $('wBannerSub').innerHTML = newreg.toLocaleString() + ' new enrollments' + (abc != null ? ' &bull; ' + abc.toLocaleString() + ' via ABC member companies' : '')
     + (live && typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[li] > apps ? ' &bull; projected final ~' + W_PROJ_APPS[li].toLocaleString() : '');
+  // While live, also surface the next winter's forecast so the open banner carries a 2028 projection too.
+  const nextProjEl = $('wBannerNextProj');
+  if (nextProjEl && live && window._winterHasNext && window._winterHasNext()) {
+    const base = (typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[li]) ? W_PROJ_APPS[li] : apps;
+    const d = base ? Math.round((W_NEXT_PROJ.apps - base) / base * 100) : null;
+    nextProjEl.innerHTML = '<i class="fa fa-chart-line" style="margin-right:5px;"></i>Projected <strong style="color:white;">' + W_NEXT_YEAR_LABEL
+      + '</strong>: ~<strong style="color:white;">' + W_NEXT_PROJ.apps.toLocaleString() + '</strong> applications'
+      + (d == null ? '' : ' (' + (d >= 0 ? '+' : '') + d + '% vs ' + latest + ' proj.)')
+      + (W_NEXT_PROJ.newreg != null ? ' &bull; ~' + W_NEXT_PROJ.newreg.toLocaleString() + ' new enrollments' : '');
+    nextProjEl.style.display = '';
+  } else if (nextProjEl) {
+    nextProjEl.style.display = 'none';
+  }
   if (live) {
     $('wBannerLabel').textContent = 'Live • ' + latest + (typeof W_CURRENT_WEEK !== 'undefined' && W_CURRENT_WEEK ? ' • Week ' + W_CURRENT_WEEK : '');
   } else {
@@ -6933,6 +6951,55 @@ window.addEventListener('load', function() {
     + W_NEXT_PROJ.apps.toLocaleString() + '</strong> applications' + (delta == null ? '' : ' (' + (delta >= 0 ? '+' : '') + delta + '% vs ' + lastLbl + ')')
     + (W_NEXT_PROJ.newreg != null ? ' &bull; ~' + W_NEXT_PROJ.newreg.toLocaleString() + ' new enrollments' : '') + ' &bull; trend on completed winters';
   el.style.display = '';
+})();
+
+// ── Winter Enrollment Summary card: data-driven rows + bars, incl. live (projected) and next-winter (projected) ──
+(function() {
+  const tb = document.getElementById('wEnrollTbody'), bars = document.getElementById('wEnrollBars');
+  if (!tb || typeof W_YEARS === 'undefined' || !W_YEARS.length) return;
+  const live = typeof W_ACTIVE_LIVE !== 'undefined' && W_ACTIVE_LIVE;
+  const hasNext = !!(window._winterHasNext && window._winterHasNext());
+  const projTag = ' <span style="color:var(--text-muted);font-size:0.82em;">(proj.)</span>';
+  const vsCell = function(cur, prev) {
+    if (!prev) return '&mdash;';
+    const pct = (cur - prev) / prev * 100;
+    const up = pct >= 0;
+    return '<span style="color:' + (up ? '#16a34a' : '#dc2626') + ';font-weight:600;"><i class="fa fa-arrow-' + (up ? 'up' : 'down') + '"></i> ' + (up ? '+' : '') + pct.toFixed(1) + '%</span>';
+  };
+  // Table rows
+  let rows = W_YEARS.map(function(yr, i) {
+    const isActive = live && i === W_ACTIVE_IDX;
+    const apps = (isActive && typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[i]) ? W_PROJ_APPS[i] : W_APP_TOTALS[i];
+    const nreg = (isActive && typeof W_PROJ_NEW_REG !== 'undefined' && W_PROJ_NEW_REG[i]) ? W_PROJ_NEW_REG[i] : W_NEW_REG[i];
+    return '<tr' + (isActive ? ' class="highlight-row"' : '') + '><td>' + yr + '</td><td>' + apps.toLocaleString() + (isActive ? projTag : '')
+      + '</td><td>' + nreg.toLocaleString() + (isActive ? projTag : '') + '</td><td>' + vsCell(apps, i > 0 ? W_APP_TOTALS[i - 1] : null) + '</td></tr>';
+  });
+  if (hasNext) {
+    const base = (live && typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[W_ACTIVE_IDX]) ? W_PROJ_APPS[W_ACTIVE_IDX] : W_APP_TOTALS[W_APP_TOTALS.length - 1];
+    rows.push('<tr style="opacity:0.9;"><td><strong style="color:#c4b5fd;">' + W_NEXT_YEAR_LABEL + '</strong> '
+      + '<span class="tag" style="background:rgba(139,92,246,0.15);color:#c4b5fd;border:1px dashed rgba(167,139,250,0.6);">proj.</span></td>'
+      + '<td>~' + W_NEXT_PROJ.apps.toLocaleString() + '</td><td>' + (W_NEXT_PROJ.newreg != null ? '~' + W_NEXT_PROJ.newreg.toLocaleString() : '&mdash;') + '</td>'
+      + '<td>' + vsCell(W_NEXT_PROJ.apps, base) + '</td></tr>');
+  }
+  tb.innerHTML = rows.join('');
+  // Bars
+  if (bars) {
+    const vals = W_YEARS.map(function(_, i) { return (live && i === W_ACTIVE_IDX && typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[i]) ? W_PROJ_APPS[i] : W_APP_TOTALS[i]; });
+    const labels = W_YEARS.slice();
+    if (hasNext) { vals.push(W_NEXT_PROJ.apps); labels.push(W_NEXT_YEAR_LABEL); }
+    const max = Math.max.apply(null, vals) || 1;
+    const palette = ['var(--blue-light)', 'var(--green)', '#6c5ce7', '#f472b6', '#38bdf8'];
+    bars.innerHTML = labels.map(function(lbl, i) {
+      const isProj = hasNext && i === labels.length - 1;
+      const isActive = live && i === W_ACTIVE_IDX;
+      const w = Math.round(vals[i] / max * 100);
+      const color = isProj ? '#a78bfa' : palette[i % palette.length];
+      const fill = 'width:' + w + '%;background:' + color + ';' + (isProj ? 'opacity:0.6;border:1px dashed rgba(167,139,250,0.7);box-sizing:border-box;' : '');
+      return '<div class="trade-row"><div class="trade-label" style="font-size:0.85rem;color:var(--text-muted);">' + lbl + '</div>'
+        + '<div class="trade-bg"><div class="trade-fill" style="' + fill + '"></div></div>'
+        + '<div class="trade-pct">' + ((isProj || isActive) ? '~' : '') + vals[i].toLocaleString() + '</div></div>';
+    }).join('');
+  }
 })();
 
 // ── Applicant → enrollment tracking table (under the Conversion Rate chart) ──
