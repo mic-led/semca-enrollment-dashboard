@@ -5826,7 +5826,7 @@ document.querySelectorAll('.section-header').forEach(function(sh) {
   const projFall   = CP.Fall   && (typeof ACTIVE_COMPLETE === "undefined" || ACTIVE_COMPLETE) ? CP.Fall : null;
   const projWinter = CP.Winter && !(typeof W_ACTIVE_LIVE !== "undefined" && W_ACTIVE_LIVE) ? CP.Winter : null;
   const projRows = [projFall, projWinter].filter(Boolean).map(pj => ({ label: pj.label + " (proj.)", season: pj.season, pct: pj.rate, apps: pj.apps, matched: pj.registered, projected: true, basis: pj.basis, low: pj.low, high: pj.high }));
-  const convAll = CONV_DATA.concat(projRows);
+  const convAll = CONV_DATA.concat(projRows).filter(d => d.season === "Fall");  // winter conversion removed — in-progress/under-matched winter rates aren't comparable to fall
   // All unique labels in order
   const convLabels = convAll.map(d => d.label);
   const isProjLbl = lbl => lbl.endsWith("(proj.)");
@@ -5850,14 +5850,6 @@ document.querySelectorAll('.section-header').forEach(function(sh) {
           data: convSeries(fallAll, "#0072b2"),
           backgroundColor: convLabels.map(l => l.startsWith("Fall") ? (isProjLbl(l) ? "#0072b240" : "#0072b2") : "transparent"),
           borderColor:     convLabels.map(l => l.startsWith("Fall") ? "#0072b2" : "transparent"),
-          borderWidth: convLabels.map(l => isProjLbl(l) ? 2 : 0),
-          borderRadius: 5, borderSkipped: false,
-        },
-        {
-          label: "Winter Conversion %",
-          data: convSeries(winterAll, "#cc79a7"),
-          backgroundColor: convLabels.map(l => l.startsWith("Winter") ? (isProjLbl(l) ? "#cc79a740" : "#cc79a7") : "transparent"),
-          borderColor:     convLabels.map(l => l.startsWith("Winter") ? "#cc79a7" : "transparent"),
           borderWidth: convLabels.map(l => isProjLbl(l) ? 2 : 0),
           borderRadius: 5, borderSkipped: false,
         }
@@ -7056,7 +7048,7 @@ window.addEventListener('load', function() {
 (function() {
   const host = document.getElementById("convTrackTable");
   if (!host || typeof CONV_DATA === "undefined") return;
-  const rows = CONV_DATA.filter(d => d.apps > 0);
+  const rows = CONV_DATA.filter(d => d.apps > 0 && d.season === "Fall");  // winter conversion removed — not comparable to fall
   if (!rows.length || !("via" in rows[0])) return;   // older data file without tracking fields
   const esc = s => String(s == null ? "" : s);
   host.innerHTML = `
@@ -7078,7 +7070,7 @@ window.addEventListener('load', function() {
         const CP = (typeof CONV_PROJ !== "undefined" && CONV_PROJ) ? CONV_PROJ : {};
         const list = [];
         if (CP.Fall && (typeof ACTIVE_COMPLETE === "undefined" || ACTIVE_COMPLETE)) list.push(CP.Fall);
-        if (CP.Winter && !(typeof W_ACTIVE_LIVE !== "undefined" && W_ACTIVE_LIVE)) list.push(CP.Winter);
+        // winter conversion projection removed — not comparable to fall
         return list.map(pj => `<tr style="color:#a78bfa;">
         <td style="padding:6px 8px;font-weight:600;border-top:1px dashed var(--border);">${esc(pj.label)} <span style="font-size:0.68rem;opacity:0.8;">projected</span></td>
         <td style="padding:6px 8px;text-align:right;border-top:1px dashed var(--border);">~${pj.apps.toLocaleString()}</td>
