@@ -2001,6 +2001,14 @@ if proj_new_reg:
 if proj_returning:
     _extend_with_projection(ret_cum_datasets,     active_year, proj_returning[0], ret_school_start_idx,     proj_returning[12], proj_returning[13])
 
+# Winter: draw the projected submission-pace line for the in-progress winter cycle,
+# exactly as the fall charts do above. w_proj_* are computed only when the active
+# season is an in-progress winter, so these no-op the rest of the year.
+if w_proj_apps:
+    _extend_with_projection(w_app_cum_datasets,     active_year, w_proj_apps[0],     w_app_school_start_idx,     w_proj_apps[12], w_proj_apps[13])
+if w_proj_new_reg:
+    _extend_with_projection(w_new_reg_cum_datasets, active_year, w_proj_new_reg[0],  w_new_reg_school_start_idx, w_proj_new_reg[12], w_proj_new_reg[13])
+
 
 def _append_next_year_projection(datasets, completed_labels, historical_totals, next_label, color,
                                  active_proj_total=None, active_year_label=None):
