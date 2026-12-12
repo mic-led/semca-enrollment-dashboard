@@ -2487,6 +2487,47 @@ body.theme-switching * { transition: none !important; }
 </div>
 
 <script>
+// Fall forecast fallback. The pipeline leaves SEMCA_FRAGMENTS.forecast empty while winter is the
+// active cycle, which would make the Fall "Show Forecast" modal blank. We already ship the Fall
+// next-year projection (NEXT_PROJ), so render a real outlook client-side. The richer pipeline card
+// takes precedence whenever it is present.
+(function() {
+  var host = document.getElementById('forecast');
+  if (!host) return;
+  var frag = (window.SEMCA_FRAGMENTS || {}).forecast;
+  if (frag && frag.trim()) return;                                   // pipeline already filled it
+  if (typeof NEXT_PROJ === 'undefined' || !NEXT_PROJ || NEXT_PROJ.apps == null) return;
+  if (typeof ACTIVE_COMPLETE !== 'undefined' && !ACTIVE_COMPLETE) return;   // only when fall is complete
+  var label = (typeof NEXT_YEAR_LABEL !== 'undefined') ? NEXT_YEAR_LABEL : 'Next Fall';
+  var cur   = (typeof ACTIVE_YEAR !== 'undefined') ? ACTIVE_YEAR
+            : (typeof YEARS !== 'undefined' && YEARS.length ? YEARS[YEARS.length - 1] : '');
+  var lastOf = function(a) { return (typeof a !== 'undefined' && a && a.length) ? a[a.length - 1] : null; };
+  var metrics = [
+    { name: 'Applications',       icon: 'fa-file-pen',     now: lastOf(typeof APP_TOTALS !== 'undefined' ? APP_TOTALS : null), proj: NEXT_PROJ.apps,      color: '#0072b2' },
+    { name: 'New Enrollments',    icon: 'fa-user-plus',    now: lastOf(typeof NEW_REG !== 'undefined' ? NEW_REG : null),       proj: NEXT_PROJ.newreg,    color: '#009e73' },
+    { name: 'Returning Students', icon: 'fa-rotate-right', now: lastOf(typeof RET_REG !== 'undefined' ? RET_REG : null),       proj: NEXT_PROJ.returning, color: '#e69f00' }
+  ].filter(function(m) { return m.proj != null; });
+  var block = function(m) {
+    var d = (m.now ? Math.round((m.proj - m.now) / m.now * 100) : null), up = d != null && d >= 0;
+    return '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;">'
+      + '<div style="display:flex;align-items:center;gap:8px;color:#64748b;font-size:0.8rem;font-weight:600;margin-bottom:10px;"><i class="fa ' + m.icon + '" style="color:' + m.color + ';"></i>' + m.name + '</div>'
+      + '<div style="display:flex;align-items:baseline;gap:8px;"><span style="font-size:1.9rem;font-weight:800;color:#1e3a5f;">~' + m.proj.toLocaleString() + '</span><span style="font-size:0.72rem;color:#94a3b8;">projected</span></div>'
+      + (m.now != null ? '<div style="font-size:0.76rem;color:#64748b;margin-top:4px;">' + m.now.toLocaleString() + ' in ' + cur
+          + (d != null ? ' &bull; <span style="color:' + (up ? '#16a34a' : '#dc2626') + ';font-weight:600;">' + (up ? '+' : '') + d + '%</span>' : '') + '</div>' : '')
+      + '</div>';
+  };
+  host.innerHTML =
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">'
+    + '<span style="font-weight:800;font-size:1.05rem;color:#1e3a5f;">' + label + ' Outlook</span>'
+    + '<span style="font-size:0.72rem;padding:3px 9px;border-radius:20px;font-weight:600;background:#ede9fe;color:#6d28d9;"><i class="fa fa-chart-line" style="margin-right:3px;"></i>Projected</span></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:20px;">' + metrics.map(block).join('') + '</div>'
+    + '<div style="padding:12px 16px;background:#f1f5f9;border-radius:8px;font-size:0.75rem;color:#64748b;line-height:1.6;">'
+    + '<strong style="color:#475569;">How this works:</strong> A projection for ' + label + ' based on the trend across completed fall cycles. '
+    + 'A richer week-by-week pace forecast replaces this once ' + label + ' enrollment opens and submissions begin.</div>';
+})();
+</script>
+
+<script>
 // ── Chart defaults ──
 Chart.defaults.font.family = "'Inter', sans-serif";
 Chart.defaults.font.size = 12;
@@ -4601,16 +4642,11 @@ window.switchRegView = function(view) {
     // Close any open forecast modal and reset button when switching seasons
     _closeAnyForecastModal();
 
-    // Forecast button — show in both modes, color-coded by season, but only when that season
-    // actually has a forecast fragment (the pipeline leaves one empty if it has nothing to show).
-    // Avoids opening a blank modal; the button reappears once the next refresh fills the fragment.
+    // Forecast button — show in both modes, color-coded by season. (The Fall modal always has
+    // content: the pipeline fragment when present, otherwise a client-side outlook fallback.)
     const fBtn = document.getElementById('forecastBtn');
     if (fBtn) {
-      const _frag = window.SEMCA_FRAGMENTS || {};
-      const _hasForecast = isFall
-        ? !!(_frag.forecast && _frag.forecast.trim())
-        : !!(_frag.winter_forecast && _frag.winter_forecast.trim());
-      fBtn.style.display = _hasForecast ? '' : 'none';
+      fBtn.style.display = '';
       if (isFall) {
         fBtn.style.color = '#f4a261';
         fBtn.style.background = 'rgba(244,162,97,0.12)';
