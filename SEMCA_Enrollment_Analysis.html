@@ -5424,8 +5424,13 @@ window.scrollTo(0, 0);
             el.classList.add('in-view');
           }
         });
-        // 2. Cards in newly-revealed sections that setup() never observed (they
+        // 2. Cards in newly-revealed sections that setup() never registered (they
         //    were display:none at load time and reported top:0, getting skipped).
+        //    Register them into the spring-fade system (_registerCard/_springMap);
+        //    the older gridObserver/cardObserver IntersectionObservers this block
+        //    used to call no longer exist, so referencing them threw a
+        //    ReferenceError that aborted the loop and could leave a card stuck
+        //    hidden (scroll-anim at opacity:0 with nothing to reveal it).
         document.querySelectorAll('.card, .section-header').forEach(function(el) {
           if (el.classList.contains('scroll-anim') || el.classList.contains('in-view')) return;
           var top = el.getBoundingClientRect().top;
@@ -5434,18 +5439,11 @@ window.scrollTo(0, 0);
           if (grid && !_gridObserving.has(grid)) {
             // Register all siblings together so they animate simultaneously
             Array.from(grid.querySelectorAll(':scope > .card')).forEach(function(c) {
-              if (!c.classList.contains('scroll-anim') && !c.classList.contains('in-view')) {
-                c.style.transitionDelay = '0s';
-                c.classList.add('scroll-anim');
-              }
+              _registerCard(c, mobileLayout ? null : grid, false);
             });
-            gridObserver.observe(grid);
             _gridObserving.add(grid);
           } else if (!grid) {
-            var delay = Math.min((parseInt(el.dataset.stagger) || 0) * 0.1, 0.25);
-            el.style.transitionDelay = delay + 's';
-            el.classList.add('scroll-anim');
-            cardObserver.observe(el);
+            _registerCard(el, null, false);
           }
         });
         requestDistanceFade();
@@ -5460,7 +5458,23 @@ window.scrollTo(0, 0);
   // are hidden via CSS until this runs so there is no flash of chart data.
   document.addEventListener('DOMContentLoaded', function() {
     requestAnimationFrame(function() {
-      requestAnimationFrame(setup);
+      requestAnimationFrame(function() {
+        setup();
+        // ── Open on the season that is actively collecting submissions ──────
+        // Fall is the HTML default. If the Fall cycle is still in progress keep
+        // it; otherwise, if a Winter cycle is live, land on Winter so the board
+        // opens on whatever is currently taking submissions. Runs in the SAME
+        // rAF frame as setup(), before the browser paints, so there is no flash
+        // of the Fall view — only the live season is ever painted.
+        try {
+          var _fallLive   = (typeof ACTIVE_COMPLETE !== 'undefined') && !ACTIVE_COMPLETE;
+          var _winterLive = (typeof W_ACTIVE_LIVE   !== 'undefined') && W_ACTIVE_LIVE;
+          var _liveSeason = _fallLive ? 'fall' : (_winterLive ? 'winter' : 'fall');
+          if (_liveSeason !== window._currentSeason && typeof window.switchSeason === 'function') {
+            window.switchSeason(_liveSeason);
+          }
+        } catch (e) {}
+      });
     });
   });
 })();
