@@ -1729,7 +1729,7 @@ body.theme-switching * { transition: none !important; }
     <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
       <div>
         <h3>Year-over-Year Growth</h3>
-        <div class="ch-sub">Percent change between consecutive enrollment cycles &bull; Last bar = Fall 2027 projected</div>
+        <div class="ch-sub" id="yoySubtitle">Percent change between consecutive enrollment cycles &bull; Last bar = Fall 2027 projected</div>
       </div>
       <div id="yoyDropdown" style="position:relative;display:inline-block;user-select:none;">
         <div id="yoyDropdownBtn" onclick="toggleYoyDropdown()" style="display:flex;align-items:center;gap:8px;padding:5px 10px 5px 12px;background:#1e3a5f;border:1px solid #2e5082;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:500;color:#e2e8f0;white-space:nowrap;">
@@ -4668,7 +4668,7 @@ window.switchRegView = function(view) {
       const isLivePill = i => wLive && i === W_YEARS.length - 1;
       pillsEl.innerHTML = window.buildYearPills(W_YEARS, "widx",
         i => (i === W_ACTIVE_IDX ? "active" : "") + (isLivePill(i) ? " live" : ""),
-        i => (isLivePill(i) ? '<span class="live-dot"></span>' : '') + W_YEARS[i]) + (window._winterHasNext() && !wLive
+        i => (isLivePill(i) ? '<span class="live-dot"></span>' : '') + W_YEARS[i]) + (window._winterHasNext()
         ? `<button class="hero-year-pill projected" data-widx="${W_YEARS.length}"><i class="fa fa-chart-line" style="font-size:0.7rem;"></i>${W_NEXT_YEAR_LABEL} <span style="font-size:0.65rem;opacity:0.75;">proj.</span></button>`
         : '');
       pillsEl.querySelectorAll('.hero-year-pill:not(.more)').forEach(pill => {
@@ -4753,32 +4753,51 @@ window.switchRegView = function(view) {
       yoyChart.data.datasets[0]      = ds;
       const dd = document.getElementById('yoyDropdown');
       if (dd) { dd.style.opacity = ''; dd.style.pointerEvents = ''; }
+      const _sub = document.getElementById('yoySubtitle');
+      if (_sub) _sub.innerHTML = 'Percent change between consecutive enrollment cycles' +
+        (ACTIVE_COMPLETE && typeof NEXT_YEAR_LABEL !== 'undefined' ? ' &bull; Last bar = ' + NEXT_YEAR_LABEL + ' projected' : '');
     } else {
+      const wLiveYoy = typeof W_ACTIVE_LIVE !== 'undefined' && W_ACTIVE_LIVE;
+      const lastIdx  = W_YEARS.length - 1;
       const wLabels = W_YEARS.length > 1
         ? W_YEARS.slice(1).map((y, i) => "'" + W_YEARS[i].replace('Winter ','') + " → '" + y.replace('Winter ',''))
         : ['N/A'];
-      const wLiveYoy = typeof W_ACTIVE_LIVE !== 'undefined' && W_ACTIVE_LIVE;
       const wData = W_APP_TOTALS.slice(1).map((v, i) => {
         const old = W_APP_TOTALS[i]; if (!old) return null;
         const cur = (wLiveYoy && i + 1 === W_ACTIVE_IDX && typeof W_PROJ_APPS !== 'undefined') ? W_PROJ_APPS[i + 1] : v;   // live year: projected final
         return parseFloat(((cur - old) / old * 100).toFixed(1));
       });
-      const wNextYoy = !wLiveYoy && window._winterHasNext() && W_APP_TOTALS.length;
-      if (wNextYoy) {   // projected next-winter bar, drawn translucent + outlined
-        const last = W_APP_TOTALS[W_APP_TOTALS.length - 1];
-        wLabels.push("'" + W_YEARS[W_YEARS.length - 1].replace('Winter ','') + " → '" + W_NEXT_YEAR_LABEL.replace('Winter ',''));
-        wData.push(last ? parseFloat(((W_NEXT_PROJ.apps - last) / last * 100).toFixed(1)) : null);
+      // The live winter's own bar (vs last winter) is a projection; mark it so it reads as one.
+      const liveBarIdx = wLiveYoy ? W_ACTIVE_IDX - 1 : -1;
+      // Append the projected next-winter bar whenever we have a projection — including while the
+      // current winter is live — vs the live year's projected final (so it chains off ~251, not 223).
+      let nextBarIdx = -1;
+      if (window._winterHasNext() && W_APP_TOTALS.length) {
+        const base = (wLiveYoy && typeof W_PROJ_APPS !== 'undefined' && W_PROJ_APPS[lastIdx]) ? W_PROJ_APPS[lastIdx] : W_APP_TOTALS[lastIdx];
+        wLabels.push("'" + W_YEARS[lastIdx].replace('Winter ','') + " → '" + W_NEXT_YEAR_LABEL.replace('Winter ',''));
+        wData.push(base ? parseFloat(((W_NEXT_PROJ.apps - base) / base * 100).toFixed(1)) : null);
+        nextBarIdx = wData.length - 1;
       }
-      yoyChart.data.labels = wLabels;
       const wVals = wData.length ? wData : [0];
+      const liveC = W_BAR_COLORS[W_ACTIVE_IDX] || '#6c5ce7';
+      const nextC = (typeof NEXT_YEAR_COLOR !== 'undefined') ? NEXT_YEAR_COLOR : '#a78bfa';
+      yoyChart.data.labels = wLabels;
       yoyChart.data.datasets[0] = {
         label: 'Applications YoY %', data: wVals,
-        backgroundColor: wVals.map((v, i) => ((wNextYoy || wLiveYoy) && i === wVals.length - 1) ? '#6c5ce730' : v == null ? '#94a3b8' : (v >= 0 ? '#6c5ce790' : '#ef444490')),
-        borderColor: wVals.map((v, i) => ((wNextYoy || wLiveYoy) && i === wVals.length - 1) ? '#6c5ce7' : 'transparent'),
+        backgroundColor: wVals.map((v, i) =>
+          i === nextBarIdx ? nextC + '30' :
+          i === liveBarIdx ? liveC + '30' :
+          v == null ? '#94a3b8' : (v >= 0 ? liveC + '90' : '#ef444490')),
+        borderColor: wVals.map((v, i) =>
+          i === nextBarIdx ? nextC :
+          i === liveBarIdx ? liveC : 'transparent'),
         borderWidth: 2, borderRadius: 6, borderSkipped: false
       };
       const dd = document.getElementById('yoyDropdown');
       if (dd) { dd.style.opacity = '0.35'; dd.style.pointerEvents = 'none'; }
+      const _sub = document.getElementById('yoySubtitle');
+      if (_sub) _sub.innerHTML = 'Percent change between consecutive enrollment cycles' +
+        (nextBarIdx >= 0 ? ' &bull; Last bar = ' + W_NEXT_YEAR_LABEL + ' projected' : '');
     }
     yoyChart.update();
 
