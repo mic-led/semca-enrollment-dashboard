@@ -1060,8 +1060,10 @@ fall_total_new_reg = {y: fall_reg_new_totals[i] for i, y in enumerate(fall_years
 # ── Chart helpers ─────────────────────────────────────────────────────────────
 
 COLORS = {
-    # Fall-year colours here are placeholders — they are reassigned by role
-    # (older / latest-complete / in-progress) once the active year is known below.
+    # Real-year colours here are placeholders — they are reassigned by role
+    # (older / latest-complete / in-progress) once the active year is known
+    # below. Leave them as plausible-looking defaults for the first-ever run
+    # only; nothing downstream should rely on these literal values.
     "Fall 2022": "#bfdbfe",
     "Fall 2023": "#60a5fa",
     "Fall 2024": "#2563eb",
@@ -1069,8 +1071,15 @@ COLORS = {
     "Fall 2026": "#d55e00",
     "Winter 2025": "#009e73",  # Okabe-Ito bluish green
     "Winter 2026": "#cc79a7",  # Okabe-Ito reddish purple
-    "Fall 2027":   "#a78bfa",  # violet (next-year projection)
-    "Winter 2027": "#6c5ce7",  # indigo (next-year projection)
+    # The next-year-projection entries below are NOT placeholders — a key here
+    # only gets superseded once real data exists for that exact label, at which
+    # point the role-reassignment loops above claim it and COLORS.setdefault()
+    # (further down) mints a fresh key for whatever the new next-year label is.
+    # Until then, this literal value is what actually renders. Keep the two
+    # roles (next fall / next winter) visually distinct from each other and
+    # from every real-year colour above — amber and pink, not two purples.
+    "Fall 2027":   "#f59e0b",  # amber (next-year projection)
+    "Winter 2027": "#ec4899",  # pink (next-year projection)
 }
 # Okabe-Ito inspired palette — proven for categorical distinctiveness & accessibility
 TRADE_COLORS = {
@@ -1289,6 +1298,28 @@ for _i, _y in enumerate(_older_falls):
 if _completed_falls:
     COLORS[_completed_falls[-1]] = "#2f7df6"   # vivid "current" blue
 for _y in fall_years:
+    if _is_partial(_y):
+        COLORS[_y] = "#d55e00"
+
+# Winter-year colours are assigned by ROLE too, mirroring the fall logic above.
+# Without this, a real winter year kept whatever hex happened to be hardcoded
+# for it in the COLORS placeholder dict above, which was originally chosen as
+# "the next-winter-projection indigo" back when that year WAS next-year — so
+# once real data arrived, the actual year and the *new* next-year projection
+# (which also defaults to indigo via COLORS.setdefault below) rendered as the
+# exact same colour. Reassigning by role keeps a real winter year's colour
+# from ever landing on the reserved next-winter-projection indigo (#6c5ce7):
+#   older completed winters → muted teal-green ramp (oldest lightest)
+#   latest completed winter → vivid teal/green (the winter the dashboard highlights)
+#   in-progress winter      → Okabe-Ito vermillion (only while its cycle is open)
+_completed_winters_color = [y for y in winter_years if not _is_partial(y)]
+_older_winters = _completed_winters_color[:-1]
+for _i, _y in enumerate(_older_winters):
+    _t = _i / max(1, len(_older_winters) - 1)
+    COLORS[_y] = _hex_lerp("#a7e8d5", "#4fbfa0", _t)   # muted teal-greens for history
+if _completed_winters_color:
+    COLORS[_completed_winters_color[-1]] = "#009e73"   # vivid "current" teal/green
+for _y in winter_years:
     if _is_partial(_y):
         COLORS[_y] = "#d55e00"
 
@@ -2065,9 +2096,10 @@ def _append_next_year_projection(datasets, completed_labels, historical_totals, 
 # Append next-year projection datasets (the year after the latest season on file, e.g. Winter 2028
 # once Winter 2027 data exists) — safe to regenerate every run because _append_next_year_projection
 # skips if real data for the label already exists. Labels roll forward automatically each cycle;
-# colours are by role (violet = next fall, indigo = next winter), not by year.
-COLORS.setdefault(_next_fall_label,   "#a78bfa")
-COLORS.setdefault(_next_winter_label, "#6c5ce7")
+# colours are by role (amber = next fall, pink = next winter), not by year — deliberately NOT two
+# shades of the same hue, so the two projection lines read as distinct from each other at a glance.
+COLORS.setdefault(_next_fall_label,   "#f59e0b")
+COLORS.setdefault(_next_winter_label, "#ec4899")
 _completed_winter_labels = [y for y in winter_years if winter_app_totals.get(y, 0) > 0 and not _is_partial(y)]
 if _completed_winter_labels:
     _w_live = active_is_winter and not active_cycle_complete
@@ -3985,7 +4017,7 @@ const ACTIVE_YEAR  = {json.dumps(fall_years[-1])};
 const ACTIVE_COMPLETE = {json.dumps(_fall_view_complete)};
 const NEXT_YEAR_LABEL = {json.dumps(_next_fall_label)};
 const NEXT_PROJ = {json.dumps(_next_proj)};
-const NEXT_YEAR_COLOR = {json.dumps(COLORS.get(_next_fall_label, "#a78bfa"))};
+const NEXT_YEAR_COLOR = {json.dumps(COLORS.get(_next_fall_label, "#f59e0b"))};
 const CURRENT_WEEK = {fall_2026_week + 1};
 // SEMCA_FALL_MAIN_END
 
@@ -4005,7 +4037,7 @@ const W_PROJ_NEW_REG = {json.dumps(_w_proj_new_list)};
 const W_ABC          = {json.dumps([winter_abc_totals.get(y, 0) for y in winter_years])};
 const W_NEXT_YEAR_LABEL = {json.dumps(_next_winter_label)};
 const W_NEXT_PROJ    = {json.dumps(_w_next_proj)};
-const W_NEXT_YEAR_COLOR = {json.dumps(COLORS.get(_next_winter_label, "#6c5ce7"))};
+const W_NEXT_YEAR_COLOR = {json.dumps(COLORS.get(_next_winter_label, "#ec4899"))};
 const W_CUM_APP_LABELS    = {json.dumps(w_app_cum_labels)};
 const W_CUM_APP_DATASETS  = {json.dumps(w_app_cum_datasets)};
 const W_CUM_NEWREG_LABELS   = {json.dumps(w_new_reg_cum_labels)};
@@ -4075,7 +4107,7 @@ const _hasProj       = _projGap.some(v => v !== null);
 const _solidRadii    = _barLabels.map((_, i) =>
   (_hasProj && !ACTIVE_COMPLETE && i === ACTIVE_IDX) ? {{ topLeft:0, topRight:0, bottomLeft:6, bottomRight:6 }} : 8
 );
-const _projColor     = _nextProjApps ? (typeof NEXT_YEAR_COLOR !== "undefined" ? NEXT_YEAR_COLOR : "#a78bfa") : _activeColor;
+const _projColor     = _nextProjApps ? (typeof NEXT_YEAR_COLOR !== "undefined" ? NEXT_YEAR_COLOR : "#f59e0b") : _activeColor;
 new Chart(document.getElementById("appBar"), {{
   type: "bar",
   data: {{ labels: _barLabels, datasets: [
